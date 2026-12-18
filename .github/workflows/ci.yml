@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Configuration
         run: cp .env.example .env
-      - name: Démarrer base, API et gateway
+      - name: Démarrer base, API, dashboard et gateway
         run: docker compose up -d --build --wait db api gateway
       - name: Exécuter le pipeline (téléchargement réel depuis NOAA)
         run: docker compose run --rm pipeline
@@ -39,6 +39,7 @@ jobs:
           curl -fsS http://localhost:8080/api/statistics -o stats.json
           python3 -c "import json; s = json.load(open('stats.json')); assert s['qualite']['pct_valides'] > 95, s; assert len(s['top5_distance']) == 5, s"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/vessels/123)" = "422"
+          curl -fsS http://localhost:8080/dashboard/_stcore/health   # ajout
       - name: Journaux en cas d'échec
         if: failure()
         run: docker compose logs
@@ -67,5 +68,7 @@ jobs:
         run: |
           docker build -t $IMAGE_PREFIX/api:${{ github.sha }} -t $IMAGE_PREFIX/api:latest ./api
           docker build -f processing/Dockerfile -t $IMAGE_PREFIX/pipeline:${{ github.sha }} -t $IMAGE_PREFIX/pipeline:latest .
+          docker build -t $IMAGE_PREFIX/dashboard:${{ github.sha }} -t $IMAGE_PREFIX/dashboard:latest ./dashboard   # ajout
           docker push --all-tags $IMAGE_PREFIX/api
           docker push --all-tags $IMAGE_PREFIX/pipeline
+          docker push --all-tags $IMAGE_PREFIX/dashboard   # ajout

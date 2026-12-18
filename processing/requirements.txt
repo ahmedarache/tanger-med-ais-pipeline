@@ -3,3 +3,4 @@ pyarrow
 zstandard
 sqlalchemy
 psycopg2-binary
+prefect
