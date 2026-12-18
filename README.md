@@ -329,15 +329,3 @@ Le workflow GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)
 ├── docker-compose.yml
 └── .env.example
 ```
-
-## Limites principales
-
-- Prototype sur une journée et une zone ; données américaines, pas Tanger Med.
-- Le temps à quai combine immobilité et statut déclaré. Un navire au mouillage dont le statut n'est pas à
-  jour est compté à quai.
-- Les secrets sont dans un fichier `.env` local ; en production, il faudrait un gestionnaire de secrets.
-- Bonus réalisés : health checks et journaux consultables par service. Non réalisés : orchestration
-  Prefect, dashboard, métriques.
-
-La liste complète des limites et des évolutions pour la production se trouve dans
-[docs/architecture.md](docs/architecture.md).
