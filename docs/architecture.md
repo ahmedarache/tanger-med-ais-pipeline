@@ -9,8 +9,6 @@
 | `api` | API REST FastAPI, en lecture seule | Non |
 | `gateway` | NGINX : point d'entrée unique et routage | Oui, port 8080 |
 
-![Architecture](architecture.png)
-
 ## 2. Flux de données
 
 ```text
