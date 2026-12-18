@@ -9,13 +9,16 @@
 ## Ce que fait le projet
 
 1. **Ingestion** : télécharge automatiquement le fichier AIS d'une journée 2025 (`.csv.zst`), vérifie sa
-   signature et trace l'opération (date, URL, taille, empreinte SHA-256).
+   signature et trace l'opération.
 2. **Transformation** : filtre la zone d'étude, applique des règles de qualité documentées, garde chaque
    rejet avec son motif, classe les navires par catégorie.
 3. **Stockage** : charge les points valides, les rejets, le rapport de qualité et les indicateurs dans
    PostgreSQL, de façon idempotente.
-4. **Exposition** : un script calcule les indicateurs, et une API REST les expose derrière une passerelle
-   NGINX.
+4. **Exposition** : un script calcule les indicateurs, une API REST les expose, et un dashboard Streamlit
+   les affiche, le tout derrière une passerelle NGINX.
+
+Les quatre étapes du pipeline sont orchestrées par Prefect (états, journaux, nouvelles tentatives
+automatiques sur le réseau et la base).
 
 Tout tourne dans des conteneurs lancés par une seule commande, et un pipeline CI/CD teste, valide de bout
 en bout et publie les images.
@@ -36,6 +39,7 @@ puis s'arrête avec le code 0. La base, l'API et la passerelle restent actives.
 
 | Adresse | Contenu |
 |---|---|
+| http://localhost:8080/dashboard/ | Dashboard : indicateurs, qualité, navires |
 | http://localhost:8080/api/docs | Documentation interactive de l'API |
 | http://localhost:8080/api/statistics | Résumé statistique demandé |
 | http://localhost:8080/api/quality | Rapport de qualité |
@@ -59,7 +63,7 @@ Pour traiter d'autres journées, modifiez `PIPELINE_DATES` dans `.env` (exemple 
 flowchart LR
     NOAA[("NOAA Marine Cadastre<br/>ais-AAAA-MM-JJ.csv.zst")]
 
-    subgraph PIPE ["Conteneur pipeline (traitement par lots)"]
+    subgraph PIPE ["Conteneur pipeline (flow Prefect, traitement par lots)"]
         ING["Ingestion<br/>downloader.py"] --> CLEAN["Qualité et transformation<br/>cleaning.py"]
         CLEAN --> LOAD["Chargement<br/>load.py"]
         LOAD --> KPI["Indicateurs<br/>analytics.py"]
@@ -72,10 +76,13 @@ flowchart LR
     KPI --> DB
     API["API FastAPI<br/>conteneur api"] -->|"lecture seule"| DB
     GW["NGINX<br/>conteneur gateway, port 8080"] -->|"/api/*"| API
-    CLIENT["Client<br/>navigateur, dashboard, curl"] -->|HTTP| GW
+    GW -->|"/dashboard/*"| DASH["Dashboard Streamlit<br/>conteneur dashboard"]
+    DASH -->|"appels REST"| API
+    CLIENT["Client<br/>navigateur, curl"] -->|HTTP| GW
 ```
 
-Seule la passerelle est exposée. La base et l'API ne sont joignables que sur le réseau interne Docker.
+Seule la passerelle est exposée. La base, l'API et le dashboard ne sont joignables que sur le réseau
+interne Docker. Le dashboard passe par l'API : il n'accède jamais directement à la base.
 Les choix techniques, les alternatives et les limites sont détaillés dans
 [docs/architecture.md](docs/architecture.md).
 
@@ -138,9 +145,9 @@ Le workflow GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)
 
 1. **Lint et tests unitaires** : règles de qualité et calculs testés sur des données fabriquées.
 2. **Test de bout en bout** : `docker compose` complet, téléchargement réel depuis NOAA, puis requêtes de
-   contrôle via la passerelle.
-3. **Publication** (branche `main` seulement) : images de l'API et du pipeline publiées sur GitHub
-   Container Registry, étiquetées par le commit.
+   contrôle de l'API et du dashboard via la passerelle.
+3. **Publication** (branche `main` seulement) : images de l'API, du pipeline et du dashboard publiées sur
+   GitHub Container Registry, étiquetées par le commit.
 
 ## Structure du dépôt
 
@@ -149,6 +156,7 @@ Le workflow GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)
 ├── ingestion/            téléchargement et traçabilité de la source
 ├── processing/           qualité, chargement, indicateurs, enchaînement du pipeline
 ├── api/                  API REST FastAPI
+├── dashboard/            dashboard Streamlit
 ├── gateway/              configuration NGINX
 ├── database/             schéma PostgreSQL
 ├── tests/                tests unitaires

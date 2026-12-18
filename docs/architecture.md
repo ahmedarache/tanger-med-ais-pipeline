@@ -4,34 +4,41 @@
 
 | Conteneur | Rôle | Exposé |
 |---|---|---|
-| `pipeline` | Ingestion, qualité, chargement, indicateurs (s'exécute puis s'arrête) | Non |
+| `pipeline` | Flow Prefect : ingestion, qualité, chargement, indicateurs (s'exécute puis s'arrête) | Non |
 | `db` | PostgreSQL : points, rejets, rapports de qualité, indicateurs | Non |
 | `api` | API REST FastAPI, en lecture seule | Non |
-| `gateway` | NGINX : point d'entrée unique et routage | Oui, port 8080 |
+| `dashboard` | Dashboard Streamlit, alimenté par l'API | Non |
+| `gateway` | NGINX : point d'entrée unique, routage vers `/api/` et `/dashboard/` | Oui, port 8080 |
+
+![Architecture](architecture.png)
 
 ## 2. Flux de données
 
 ```text
-NOAA (.csv.zst) → ingestion   → data/raw         fichier brut
+NOAA (.csv.zst) → ingestion   → data/raw         fichier brut + journal (date, URL, SHA-256)
                 → qualité     → data/processed   Parquet : lignes valides et rejets
                               → data/reports     rapport de qualité JSON
                 → chargement  → PostgreSQL
                 → indicateurs → table vessel_stats
 
-Client → NGINX :8080 → /api/* → FastAPI → PostgreSQL
+Client → NGINX :8080 → /api/*       → FastAPI → PostgreSQL
+                     → /dashboard/* → Streamlit → FastAPI
 ```
 
-Ordre de démarrage : `db`, puis `pipeline` et `api`, puis `gateway`, grâce aux health checks.
+Ordre de démarrage : `db`, puis `pipeline` et `api`, puis `dashboard`, puis `gateway`, grâce aux health
+checks.
 
 ## 3. Outils
 
 | Composant | Outil |
 |---|---|
+| Orchestration | Prefect |
 | Ingestion | Python, Requests |
 | Traitement | Pandas (lecture par blocs) |
 | Format intermédiaire | Parquet |
 | Stockage | PostgreSQL 16 |
 | API | FastAPI, Uvicorn |
+| Dashboard | Streamlit |
 | Passerelle | NGINX |
 | Conteneurisation | Docker, Docker Compose |
 | CI/CD | GitHub Actions, Ruff, pytest, GitHub Container Registry |
