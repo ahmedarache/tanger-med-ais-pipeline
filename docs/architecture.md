@@ -12,7 +12,7 @@
 ## 2. Flux de données
 
 ```text
-NOAA (.csv.zst) → ingestion   → data/raw         fichier brut + journal (date, URL, SHA-256)
+NOAA (.csv.zst) → ingestion   → data/raw         fichier brut
                 → qualité     → data/processed   Parquet : lignes valides et rejets
                               → data/reports     rapport de qualité JSON
                 → chargement  → PostgreSQL
