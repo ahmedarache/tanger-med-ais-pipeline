@@ -27,6 +27,7 @@ services:
       <<: *database-url
       PIPELINE_DATES: ${PIPELINE_DATES}
       PREFECT_SERVER_ANALYTICS_ENABLED: "false"
+      PREFECT_SERVER_EPHEMERAL_STARTUP_TIMEOUT_SECONDS: "120"
     volumes:
       - ./data:/data
     depends_on:
