@@ -1,0 +1,6 @@
+# Configuration Ruff du projet : mêmes règles en local et dans le CI
+target-version = "py312"
+exclude = ["exploration"]          # scripts d'analyse ponctuels, hors produit livré
+
+[lint]
+select = ["E4", "E7", "E9", "F", "UP"]   # erreurs (règles par défaut) + modernisation du code

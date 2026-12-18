@@ -1,0 +1,71 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    name: Lint et tests unitaires
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r ingestion/requirements.txt -r processing/requirements.txt pytest ruff
+      - run: ruff check .
+      - run: python -m pytest -v tests
+
+  integration:
+    name: Test de bout en bout
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configuration
+        run: cp .env.example .env
+      - name: Démarrer base, API et gateway
+        run: docker compose up -d --build --wait db api gateway
+      - name: Exécuter le pipeline (téléchargement réel depuis NOAA)
+        run: docker compose run --rm pipeline
+      - name: Tests de fumée via le gateway
+        run: |
+          curl -fsS http://localhost:8080/health
+          curl -fsS http://localhost:8080/api/health
+          curl -fsS http://localhost:8080/api/statistics -o stats.json
+          python3 -c "import json; s = json.load(open('stats.json')); assert s['qualite']['pct_valides'] > 95, s; assert len(s['top5_distance']) == 5, s"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/vessels/123)" = "422"
+      - name: Journaux en cas d'échec
+        if: failure()
+        run: docker compose logs
+      - name: Arrêt
+        if: always()
+        run: docker compose down -v
+
+  publish:
+    name: Publication des images (CD)
+    needs: integration
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Préfixe des images (minuscules obligatoires)
+        run: echo "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Construire et publier
+        run: |
+          docker build -t $IMAGE_PREFIX/api:${{ github.sha }} -t $IMAGE_PREFIX/api:latest ./api
+          docker build -f processing/Dockerfile -t $IMAGE_PREFIX/pipeline:${{ github.sha }} -t $IMAGE_PREFIX/pipeline:latest .
+          docker push --all-tags $IMAGE_PREFIX/api
+          docker push --all-tags $IMAGE_PREFIX/pipeline
